@@ -1,6 +1,7 @@
 name: Báo khách của anh nhắn
 
 # Gọi noibo /api/cron/khach-anh-nhan mỗi 3 phút, 24/7: khách thuộc đơn sale "Cốp" nhắn Pancake → Telegram riêng anh Cốp.
+# + 03/12: cùng vòng gọi /api/cron/nhac-checkin (nhắc VH check-in sau 10 phút vào giờ thuê).
 # CHỈ báo, không nhắn khách. Độc lập với quet.yml (bot trả lời đang tắt).
 # Mỗi lượt ~5h40' rồi tự gọi lượt sau; lịch 30 phút/lần là lưới an toàn. Log công khai: chỉ in số lượng.
 on:
@@ -35,6 +36,10 @@ jobs:
               X=$(python3 -c "import json;print(json.load(open('r.json')).get('baoMoi',0))" 2>/dev/null || echo "?")
               [ "$X" != "0" ] && echo "$(date -u +%H:%M:%S) luot $N: bao $X"
             fi
+            # 03/12: nhắc VH bấm check-in khi đã qua giờ thuê 10 phút (máy chủ tự chống trùng). Chỉ in số tin.
+            c2=$(curl -sS -o r2.json -w "%{http_code}" --max-time 25 -H "x-key: $QUET_KEY" "${APP_URL%/}/api/cron/nhac-checkin" || echo 000)
+            G=$(python3 -c "import json;print(json.load(open('r2.json')).get('gui',0))" 2>/dev/null || echo "?")
+            { [ "$c2" != "200" ] || [ "$G" != "0" ]; } && echo "$(date -u +%H:%M:%S) nhac-checkin: HTTP $c2, gui $G"
             CON=$((180 - (SECONDS - T0))); [ $CON -gt 0 ] && sleep $CON
           done
           echo "Xong: $N luot, $LOI luot loi"
