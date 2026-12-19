@@ -1,6 +1,6 @@
 name: Báo khách của anh nhắn
 
-# Gọi noibo /api/cron/khach-anh-nhan mỗi 3 phút, 24/7: khách thuộc đơn sale "Cốp" nhắn Pancake → Telegram riêng anh Cốp.
+# Gọi noibo /api/cron/khach-anh-nhan mỗi 10 phút, 06h–23h VN (20/12: giảm tải Neon hết quota): khách thuộc đơn sale "Cốp" nhắn Pancake → Telegram riêng anh Cốp.
 # + 03/12: cùng vòng gọi /api/cron/nhac-checkin (nhắc VH check-in sau 10 phút vào giờ thuê).
 # CHỈ báo, không nhắn khách. Độc lập với quet.yml (bot trả lời đang tắt).
 # Mỗi lượt ~5h40' rồi tự gọi lượt sau; lịch 30 phút/lần là lưới an toàn. Log công khai: chỉ in số lượng.
@@ -30,6 +30,9 @@ jobs:
           HET=$((SECONDS + 340*60)); N=0; LOI=0
           while [ $SECONDS -lt $HET ]; do
             T0=$SECONDS; N=$((N+1))
+            # 20/12: ban đêm 23h–06h VN không gọi để DB Neon được ngủ (giảm giờ compute)
+            HVN=$(TZ=Asia/Ho_Chi_Minh date +%H); HVN=$((10#$HVN))
+            if [ $HVN -ge 23 ] || [ $HVN -lt 6 ]; then sleep 600; continue; fi
             code=$(curl -sS -o r.json -w "%{http_code}" --max-time 58 -H "x-key: $QUET_KEY" "${APP_URL%/}/api/cron/khach-anh-nhan" || echo 000)
             if [ "$code" != "200" ]; then LOI=$((LOI+1)); echo "$(date -u +%H:%M:%S) luot $N: HTTP $code"
             else
@@ -40,7 +43,7 @@ jobs:
             c2=$(curl -sS -o r2.json -w "%{http_code}" --max-time 25 -H "x-key: $QUET_KEY" "${APP_URL%/}/api/cron/nhac-checkin" || echo 000)
             G=$(python3 -c "import json;print(json.load(open('r2.json')).get('gui',0))" 2>/dev/null || echo "?")
             { [ "$c2" != "200" ] || [ "$G" != "0" ]; } && echo "$(date -u +%H:%M:%S) nhac-checkin: HTTP $c2, gui $G"
-            CON=$((180 - (SECONDS - T0))); [ $CON -gt 0 ] && sleep $CON
+            CON=$((600 - (SECONDS - T0))); [ $CON -gt 0 ] && sleep $CON
           done
           echo "Xong: $N luot, $LOI luot loi"
       - name: Nối lượt sau
